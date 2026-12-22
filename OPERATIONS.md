@@ -58,3 +58,12 @@ The private-chain adapter checks one receipt against its canonical block after
 two successors. That is a test heuristic. The ledger trusts its authenticated
 importer and does not independently authenticate headers, decode every log
 or prove finality. A fork after admission needs operator reconciliation.
+
+For a real process failure run bash chain/jvm-drill.sh as a non-root user
+on an isolated Linux host after mvn verify. Requires JDK 21, Node 22,
+OpenSSL, curl and initdb/pg_ctl on PATH. Ports 55584 and 18781 must be free.
+The fixture creates its own private database and synthetic credential,
+extracts the existing JDBC driver, starts a JVM and pauses its journal INSERT
+with a transaction-scoped test lock. Only after PostgreSQL reports this exact
+blocker does it kill the test JVM. Check for an empty cursor and zero postings
+before retrying. The script stops the database and JVM. Use an ephemeral TMPDIR.
