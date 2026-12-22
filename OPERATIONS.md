@@ -39,3 +39,22 @@ isolated container. The parent exits on child death. A watchdog also bounds
 startup and each active probe to 90 seconds. The script requires a new boot,
 a newer checkpoint and a higher verified trade count with the original start
 timestamp. Timing includes Docker exec and the polling interval.
+
+## Shadow stream admission
+
+Flyway V2 adds an empty block_journal with no changes to prior postings. Run
+the migration before enabling block imports. Do not roll back to an older
+writer against imported accounts. That writer cannot enforce stream isolation.
+Use separate dedicated accounts per chain, market and owner. The first block
+is a trusted anchor. The importer must submit every height, even empty blocks.
+GET /v1/accounts/{id}/blocks returns the tip (204 if empty). POST to the same
+path with height, hash, parent and up to 128 ordered {key,command} entries.
+The journal row, receipt, holds, balance, transfers and outbox commit together.
+A replay must match the original payload. On 409 stop ingestion and compare
+the last common ancestor with the trusted source. A 422 aborts the full block.
+Do not split an oversized block. No automatic reverse postings.
+
+The private-chain adapter checks one receipt against its canonical block after
+two successors. That is a test heuristic. The ledger trusts its authenticated
+importer and does not independently authenticate headers, decode every log
+or prove finality. A fork after admission needs operator reconciliation.

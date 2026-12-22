@@ -164,6 +164,55 @@ test('replay EVM bid twice through Spring + PostgreSQL',{skip:!process.env.BRIDG
     await replayBid({market:book.target,account,order:2n,events,send:(key,c)=>call('POST',c,key)});
     const db=await call('GET'),w=await wallet(1);
     assert.equal(db.balanced,true); assert.equal(db.events,5);
+    const conflict=await fetch(url+'/blocks',{method:'POST',headers:{
+      'Content-Type':'application/json',Authorization:'Bearer integration-only-no-real-credential'},
+      body:JSON.stringify({height:1,hash:toBeHex(1,32),parent:toBeHex(0,32),postings:[]})});
+    assert.equal(conflict.status,409);
     assert.deepEqual([db.available,db.reserved,db.settled],[w[1],w[3],29]);
   }
+});
+
+test('orphaned fill, atomic failed import, concurrent retry and chain continuity',{skip:!process.env.BRIDGE_TEST},async()=>{
+  const {confirmedBlock}=await import('./admission.mjs');
+  const account=randomUUID(),url='http://127.0.0.1:18781/v1/accounts/'+account;
+  const req=(path,method='GET',body)=>fetch(url+path,{method,headers:{
+    'Content-Type':'application/json',Authorization:'Bearer integration-only-no-real-credential'
+  },body:JSON.stringify(body)});
+  assert.equal((await req('','PUT',{cents:100000})).status,200);
+  await put(0,false,7,3);
+  const split=await provider.send('evm_snapshot',[]);
+  const orphan=await put(1,true,9,1);
+  assert.equal(await provider.send('evm_revert',[split]),true);
+  const canonical=await put(1,true,9,2);
+  assert.equal(orphan.blockNumber,canonical.blockNumber);
+  assert.notEqual(orphan.blockHash,canonical.blockHash);
+  const postings=[];
+  await replayBid({market:book.target,account,order:2n,events:parse(canonical),
+    send:async(key,command)=>postings.push({key,command})});
+  await assert.rejects(confirmedBlock(provider,canonical,postings),/unconfirmed/);
+  await provider.send('anvil_mine',['0x2']);
+  await assert.rejects(confirmedBlock(provider,orphan,[]),/noncanonical/);
+  const block=await confirmedBlock(provider,canonical,postings);
+  const submit=b=>req('/blocks','POST',b);
+  const invalid=structuredClone(block);
+  invalid.postings[1].command.cents='19';
+  assert.equal((await submit(invalid)).status,422);
+  assert.equal((await (await req('')).json()).events,0);
+  assert.equal((await req('/blocks')).status,204);
+  const results=await Promise.all([submit(block),submit(block)]);
+  for(const res of results)assert.equal(res.status,200);
+  assert.deepEqual((await Promise.all(results.map(async r=>(await r.json()).result))).sort(),['APPLIED','REPLAY']);
+  for(const change of [{hash:orphan.blockHash},{postings:[]},{height:block.height+2},{height:block.height+1,parent:orphan.blockHash}]){
+    assert.equal((await submit({...block,...change})).status,409);
+  }
+  const next=await provider.getBlock(block.height+1);
+  assert.equal((await submit({height:next.number,hash:next.hash,parent:next.parentHash,postings:[]})).status,200);
+  assert.equal((await (await req('/blocks')).json()).hash,next.hash);
+  const mixed=await fetch(url+'/commands',{method:'POST',headers:{
+    'Content-Type':'application/json',Authorization:'Bearer integration-only-no-real-credential',
+    'Idempotency-Key':randomUUID()},body:JSON.stringify({action:'HOLD',hold:randomUUID(),cents:1})});
+  assert.equal(mixed.status,409);
+  const row=await (await req('')).json();
+  assert.deepEqual([row.events,row.available,row.reserved,row.settled,row.balanced],[3,99986,0,14,true]);
+  assert.deepEqual(await wallet(1),[100002,99986,0,0]);
 });

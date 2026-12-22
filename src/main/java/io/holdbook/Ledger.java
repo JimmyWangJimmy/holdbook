@@ -28,10 +28,21 @@ public class Ledger {
 
     @Transactional(timeout=10)
     public String execute(UUID id,UUID key,Command c) {
+        return apply(id,key,c,false);
+    }
+
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public String importPosting(UUID id,UUID key,Command c) {
+        return apply(id,key,c,true);
+    }
+
+    private String apply(UUID id,UUID key,Command c,boolean imported) {
         require(c.hold()!=null && c.action()!=null && c.cents()>0 && c.cents()<=1_000_000_000_000L,BAD_REQUEST);
         // All paths take exactly one account lock before reading receipts or holds.
         var balances=sql.queryForList("SELECT available FROM accounts WHERE id=? FOR UPDATE",Long.class,id);
         require(!balances.isEmpty(),NOT_FOUND);
+        if (!imported) require(!sql.queryForObject(
+            "SELECT EXISTS(SELECT 1 FROM block_journal WHERE account_id=?)",Boolean.class,id),CONFLICT);
         var prior=sql.queryForList("SELECT * FROM receipts WHERE account_id=? AND request_id=?",id,key);
         if (!prior.isEmpty()) {
             var r=prior.getFirst();

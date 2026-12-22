@@ -25,3 +25,24 @@ For the load ladder run 1, 4, 8 and 16 closed-loop workers with equal shares
 of a 1024-lot ask. Only synthetic accounts are used. Repeat 16 workers at
 4096 lots. Check each buyer independently against initial inventory plus the
 number of orders and quote less seven times that number.
+
+## Fork and transaction boundary
+
+Deposit 100000. Rest 3 lots at 7, snapshot, then buy one at 9 on branch A.
+Revert and buy two at 9 on branch B. Require the observation of branch A to
+fail canonicality before admission. Reject B until two successor blocks exist.
+Inject a failure after reserving 18 by requesting capture of 19. Expect the
+cursor and all postings to roll back. Retry B twice concurrently. Require
+exactly three postings, 99986 free, 0 held, 14 settled. Reject a conflicting
+hash, a changed replay payload, a gap or an unexpected parent. Allow the
+next empty canonical block to advance. Never rewrite a committed transfer.
+
+A direct command cannot change an account anchored to a chain. A chain import
+cannot adopt a pre-existing command account with receipts. Race both decisions
+under the same account row lock.
+
+On a disposable PostgreSQL database, pause INSERT into the block journal after
+a valid HOLD and CAPTURE have executed. Wait for an observed blocked INSERT,
+kill only the integration JVM, restart it and check for zero surviving postings
+and no cursor. Submit the same block twice, verify exactly two postings and
+the final 99986/0/14 balance. Never run against a shared database.
