@@ -1,0 +1,44 @@
+name: integration
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      db:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: disposable
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 3s --health-retries 12
+    env:
+      DB_URL: jdbc:postgresql://127.0.0.1:5432/postgres
+      DB_USER: postgres
+      DB_PASSWORD: disposable
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - run: mvn -B -ntp verify
+      - run: docker build -t holdbook:test .
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: chain/package-lock.json
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: chain
+      - name: Replay local EVM receipts into containerized ledger
+        run: |
+          docker run -d --name ledger --network host -e DB_URL -e DB_USER -e DB_PASSWORD \
+            -e SERVER_ADDRESS=127.0.0.1 -e SERVER_PORT=18781 \
+            -e LEDGER_TOKEN=integration-only-no-real-credential holdbook:test
+          trap 'docker logs ledger; docker stop ledger' EXIT
+          curl -fsS --retry 15 --retry-connrefused --retry-delay 2 http://127.0.0.1:18781/actuator/health
+          cd chain
+          BRIDGE_TEST=1 npm test

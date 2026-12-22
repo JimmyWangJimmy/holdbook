@@ -1,0 +1,9 @@
+target/
+.env
+.idea/
+*.iml
+*.log
+.DS_Store
+
+chain/node_modules/
+chain/artifacts/

@@ -1,0 +1,7 @@
+{
+  "name":"holdbook-evm",
+  "private":true,
+  "type":"module",
+  "scripts":{"test":"node --test test.mjs","build":"node compile.mjs"},
+  "devDependencies":{"ethers":"6.16.0","solc":"0.8.30","@openzeppelin/contracts":"5.4.0","@foundry-rs/anvil":"1.5.1"}
+}
