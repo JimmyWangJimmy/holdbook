@@ -6,6 +6,10 @@
 
 这是一个链上限价订单簿和资金对账的参考实现。仓库使用本地 EVM 和模拟资产。合约未经独立审计，请勿用于真实资金。
 
+[阿里云压测与故障演练](evidence/README.md) · [验收场景](chain/ACCEPTANCE.md) · [运行及恢复](OPERATIONS.md)
+
+The private-chain benchmark checked 18,432 taker fills. In the matched runs, gas per fill fell 4.50%. Median throughput did not improve. The Java shadow journal can admit an ordered block atomically, reject conflicting history and replay the same payload without another debit.
+
 ## One order, two accounting paths
 
 A bid reserves 6 lots at 11. It takes 2 at 9, rests, buys another 1 at its bid of 11 and cancels 3. An escrow deposit of 100,000 ends at 99,971 free and 0 locked. The buyer receives 3 lots. The ledger sees five postings, even when the entire log is submitted twice.

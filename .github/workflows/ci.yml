@@ -25,7 +25,12 @@ jobs:
           java-version: '21'
           cache: maven
       - run: mvn -B -ntp verify
-      - run: docker build -t holdbook:test .
+      - name: Package the exact verified JAR without a second Maven download
+        run: |
+          mkdir -p "$RUNNER_TEMP/verified/app/target"
+          cp target/holdbook-*.jar "$RUNNER_TEMP/verified/app/target/"
+          docker buildx build --load --build-context build="$RUNNER_TEMP/verified" -t holdbook:test .
+      - run: python3 evidence/check.py
       - uses: actions/setup-node@v4
         with:
           node-version: 22
