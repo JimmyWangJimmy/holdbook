@@ -15,3 +15,13 @@ wallet verification. No durability guarantee for uncheckpointed transactions.
 For a continuous synthetic probe, alternate buyer and seller each round. After
 every even round both actors must be back at their initial inventory. A failed
 verification must never replace the last good checkpoint.
+
+For the watch service, terminate only its own Anvil process between rounds.
+The supervisor must exit without waiting out the five-minute sleep. Docker must
+restore the volume and complete another verified round with both total and
+boot count increased. A stale previous heartbeat alone cannot pass this gate.
+
+For the load ladder run 1, 4, 8 and 16 closed-loop workers with equal shares
+of a 1024-lot ask. Only synthetic accounts are used. Repeat 16 workers at
+4096 lots. Check each buyer independently against initial inventory plus the
+number of orders and quote less seven times that number.

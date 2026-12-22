@@ -32,3 +32,10 @@ A local volume does not cover host loss. Do not use down -v on a persistent host
 The optimized contract needs Cancun/EIP-1153. The guard clears on return.
 ABI and emitted events are unchanged. Storage layout is not upgrade-compatible.
 Deploy fresh synthetic contracts only. Never load a v1 dump into the new binary.
+
+On a disposable Linux test host, run bash rehearse.sh in chain/ after the
+probe is healthy. This forcibly terminates the sole Anvil child in that
+isolated container. The parent exits on child death. A watchdog also bounds
+startup and each active probe to 90 seconds. The script requires a new boot,
+a newer checkpoint and a higher verified trade count with the original start
+timestamp. Timing includes Docker exec and the polling interval.

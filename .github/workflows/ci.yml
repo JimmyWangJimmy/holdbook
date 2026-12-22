@@ -50,4 +50,5 @@ jobs:
         run: |
           docker compose up -d --build --wait --wait-timeout 150
           docker compose exec -T probe node status.mjs
+          bash rehearse.sh
           docker compose down -v
