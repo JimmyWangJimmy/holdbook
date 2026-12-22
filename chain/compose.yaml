@@ -1,0 +1,33 @@
+name: holdbook-canary
+services:
+  probe:
+    build: .
+    image: holdbook-probe:local
+    network_mode: none
+    restart: unless-stopped
+    init: true
+    read_only: true
+    user: "1000:1000"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs: ["/tmp:rw,nosuid,nodev,size=32m,mode=1777"]
+    volumes: ["state:/state"]
+    mem_limit: 320m
+    cpus: 0.45
+    pids_limit: 96
+    environment:
+      RAYON_NUM_THREADS: "2"
+      TOKIO_WORKER_THREADS: "2"
+    healthcheck:
+      test: ["CMD", "node", "status.mjs"]
+      interval: 60s
+      timeout: 10s
+      retries: 2
+      start_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: "2m"
+        max-file: "3"
+volumes:
+  state:

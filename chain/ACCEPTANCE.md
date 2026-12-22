@@ -1,0 +1,17 @@
+# Settlement and recovery gates
+
+Before changing settlement, pin the compiler and replay the same traces on both builds.
+Start each actor with 100000 of each asset. Rest an ask for 1024 at 7. Eight buyers
+concurrently submit 128 one-lot IOC orders each at 9. Require 1024 unique fills at
+7, zero residual locks, no price improvement lost, seller balances 98976/107168,
+each buyer 100128/99104. Include receipt latency and gas. A dropped transaction,
+a wrong fill, a nonce gap or a failed check invalidates the entire measurement.
+
+Persist an ask for 3 at 7. Kill only the private Anvil child after the checkpoint
+has been durably renamed. Restore in a fresh process, verify three locked units,
+reject the same client key, then cross all three at maker price. Time through
+wallet verification. No durability guarantee for uncheckpointed transactions.
+
+For a continuous synthetic probe, alternate buyer and seller each round. After
+every even round both actors must be back at their initial inventory. A failed
+verification must never replace the last good checkpoint.

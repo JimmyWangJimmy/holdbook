@@ -42,3 +42,12 @@ jobs:
           curl -fsS --retry 15 --retry-connrefused --retry-delay 2 http://127.0.0.1:18781/actuator/health
           cd chain
           BRIDGE_TEST=1 npm test
+          node http-load.mjs
+          STATE_DIR=$(mktemp -d) node ops.mjs drill
+          STATE_DIR=$(mktemp -d) node ops.mjs bench
+      - name: Check persistent synthetic probe
+        working-directory: chain
+        run: |
+          docker compose up -d --build --wait --wait-timeout 150
+          docker compose exec -T probe node status.mjs
+          docker compose down -v

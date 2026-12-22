@@ -1,0 +1,6 @@
+*
+!contracts/
+!package*.json
+!compile.mjs
+!ops.mjs
+!status.mjs

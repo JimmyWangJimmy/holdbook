@@ -2,11 +2,11 @@
 pragma solidity 0.8.30;
 
 import {IERC20,SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
-import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
+import {ReentrancyGuardTransient} from "@openzeppelin/contracts/utils/ReentrancyGuardTransient.sol";
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 
 /// Single market. One lot is one raw unit of base. A tick is one raw unit of quote.
-contract OrderBook is ReentrancyGuard {
+contract OrderBook is ReentrancyGuardTransient {
     using SafeERC20 for IERC20;
     IERC20 public immutable base;
     IERC20 public immutable quote;
@@ -73,16 +73,10 @@ contract OrderBook is ReentrancyGuard {
         clientOrders[msg.sender][clientId]=id;
         emit Accepted(id,msg.sender,clientId,bid,price,lots);
         Wallet storage w=wallets[msg.sender];
-        if (bid) {
-            uint256 cost=uint256(price)*lots;
-            if (w.freeQuote<cost) revert Funds();
-            w.freeQuote-=cost;
-            w.heldQuote+=cost;
-        } else {
-            if (w.freeBase<lots) revert Funds();
-            w.freeBase-=lots;
-            w.heldBase+=lots;
-        }
+        // Check the full limit exposure before matching. No external calls occur
+        // during the sweep and a resting self-order stops it before settlement.
+        if (bid?w.freeQuote<uint256(price)*lots:w.freeBase<lots) revert Funds();
+        uint256 paid;
         uint64 left=lots;
         uint256 count;
         bool selfCross;
@@ -96,39 +90,44 @@ contract OrderBook is ReentrancyGuard {
             if (m.owner==msg.sender) { selfCross=true; break; }
             if (++count>MAX_FILLS) revert FillLimit();
             uint64 qty=left<m.left?left:m.left;
-            _settle(bid?msg.sender:m.owner,bid?m.owner:msg.sender,bid?price:p,p,qty);
+            uint256 value=uint256(p)*qty;
+            paid+=value;
+            Wallet storage makerWallet=wallets[m.owner];
+            if (bid) {
+                makerWallet.heldBase-=qty;
+                makerWallet.freeQuote+=value;
+            } else {
+                makerWallet.heldQuote-=value;
+                makerWallet.freeBase+=qty;
+            }
             emit Fill(maker,id,p,qty);
             left-=qty;
             m.left-=qty;
             levels[!bid][p].volume-=qty;
             if (m.left==0) _unlink(maker);
         }
-        if (left!=0) {
-            if (policy==Policy.IOC || selfCross) {
-                _unlock(msg.sender,bid,price,left);
-                emit Cancelled(id,left);
-            } else {
-                Level storage level=levels[bid][price];
-                orders[id]=Order(msg.sender,bid,price,left,level.tail,0);
-                if (level.tail==0) level.head=id;
-                else orders[level.tail].next=id;
-                level.tail=id;
-                level.volume+=left;
-                active[bid]|=uint256(1)<<price;
-            }
+        // Net the taker once. Only the resting remainder enters escrow.
+        uint64 rest=(policy==Policy.IOC || selfCross)?0:left;
+        uint64 filled=lots-left;
+        if (bid) {
+            uint256 lock=uint256(price)*rest;
+            w.freeQuote-=paid+lock;
+            if (lock!=0) w.heldQuote+=lock;
+            if (filled!=0) w.freeBase+=filled;
+        } else {
+            w.freeBase-=filled+rest;
+            if (rest!=0) w.heldBase+=rest;
+            if (paid!=0) w.freeQuote+=paid;
         }
-    }
-
-    function _settle(address buyer,address seller,uint8 limit,uint8 price,uint64 qty) private {
-        uint256 paid=uint256(price)*qty;
-        uint256 locked=uint256(limit)*qty;
-        Wallet storage b=wallets[buyer];
-        Wallet storage s=wallets[seller];
-        b.heldQuote-=locked;
-        b.freeQuote+=locked-paid;
-        b.freeBase+=qty;
-        s.heldBase-=qty;
-        s.freeQuote+=paid;
+        if (rest!=0) {
+            Level storage level=levels[bid][price];
+            orders[id]=Order(msg.sender,bid,price,rest,level.tail,0);
+            if (level.tail==0) level.head=id;
+            else orders[level.tail].next=id;
+            level.tail=id;
+            level.volume+=rest;
+            active[bid]|=uint256(1)<<price;
+        } else if (left!=0) emit Cancelled(id,left);
     }
 
     function _unlock(address owner,bool bid,uint8 price,uint64 qty) private {

@@ -13,3 +13,22 @@ Run tests in a fresh database. Declare the version under test, JVM, PostgreSQL a
 **Rehearsed in tests**: duplicate command, key conflict, concurrent reservation, rollback, oversettlement race, projection redelivery, bridge replay and differential matching. The HTTP retry test deliberately repeats a completed command. It does not cut a network socket.
 
 **Limits**: no measured throughput SLA, automated failover, long-duration soak, audited financial controls or backup restore certification. Migrations are additive in this release. Never undo a posted fill by editing rows. Stop a faulty release and preserve the database before testing a compatible application rollback in isolation.
+
+## Isolated probe (v2)
+
+Run from chain/ with Docker Compose v2 or newer. Check for an existing project
+and volume first. Use docker compose up -d --build, docker compose logs --tail 4
+and docker compose exec -T probe node status.mjs. Stop with docker compose stop.
+Keep the state volume. Never point the harness at a shared RPC. The probe has
+no external network, synthetic assets only, and starts one private EVM. A healthy
+sample requires both fills and balances to reconcile. Each checkpoint is fsynced
+before rename. After a crash only completed checkpoints are authoritative.
+The next boot verifies the round and starts another pair. Every 288 rounds
+a new synthetic market bounds memory growth. Counters survive rotation.
+A gap above 660 seconds fails the health check. Docker restarts exited processes,
+not unhealthy ones. Investigate gaps, preserve state, then restart the probe.
+A local volume does not cover host loss. Do not use down -v on a persistent host.
+
+The optimized contract needs Cancun/EIP-1153. The guard clears on return.
+ABI and emitted events are unchanged. Storage layout is not upgrade-compatible.
+Deploy fresh synthetic contracts only. Never load a v1 dump into the new binary.
